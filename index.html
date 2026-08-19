@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kitchen Stall — Daily Dashboard</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+
+<style>
+/* ═══════════════════════════════════════════════
+   THEME
+   ═══════════════════════════════════════════════ */
+:root {
+  --bg:            #1a1714;
+  --surface:       #231f1a;
+  --surface-alt:   #2d2720;
+  --accent:        #c75b2a;
+  --accent-hover:  #d9713f;
+  --accent-soft:   rgba(199, 91, 42, 0.12);
+  --text:          #f0ebe3;
+  --text-muted:    #8a7e72;
+  --border:        #3a332b;
+  --danger:        #b5332e;
+  --success:       #5a8f4a;
+  --warning:       #c48a1a;
+  --radius:        10px;
+  --font-display:  'Playfair Display', Georgia, serif;
+  --font-body:     'DM Sans', system-ui, sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html { font-size: 15px; }
+
+body {
+  font-family: var(--font-body);
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  line-height: 1.55;
+}
+
+/* grain overlay */
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+  pointer-events: none;
+  z-index: 9999;
+}
+
+/* scrollbar */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+/* ═══════════════════════════════════════════════
+   HEADER
+   ═══════════════════════════════════════════════ */
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1.2rem 1.6rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+
+.header h1 {
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.header h1 span { color: var(--accent); }
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.header-date {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.btn-refresh {
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  padding: 0.35rem 0.75rem;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-family: var(--font-body);
+  transition: all 0.2s;
+}
+.btn-refresh:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* ═══════════════════════════════════════════════
+   STATS CARDS
+   ═══════════════════════════════════════════════ */
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1rem;
+  padding: 1.4rem 1.6rem;
+}
+
+.stat-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.1rem 1.2rem;
+  opacity: 0;
+  animation: fadeUp 0.5s ease forwards;
+}
+.stat-card:nth-child(1) { animation-delay: 0.05s; }
+.stat-card:nth-child(2) { animation-delay: 0.1s; }
+.stat-card:nth-child(3) { animation-delay: 0.15s; }
+.stat-card:nth-child(4) { animation-delay: 0.2s; }
+
+.stat-label {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  margin-bottom: 0.3rem;
+}
+
+.stat-value {
+  font-family: var(--font-display);
+  font-size: 1.7rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.stat-card.revenue .stat-value { color: var(--accent); }
+.stat-card.low-stock .stat-value { color: var(--danger); }
+
+/* ═══════════════════════════════════════════════
+   MAIN LAYOUT
+   ═══════════════════════════════════════════════ */
+.main-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  padding: 0 1.6rem 2rem;
+}
+
+/* ═══════════════════════════════════════════════
+   PANELS
+   ═══════════════════════════════════════════════ */
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  opacity: 0;
+  animation: fadeUp 0.5s ease forwards;
+  animation-delay: 0.25s;
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem 1.2rem;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.panel-head h2 {
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+.panel-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.panel-body {
+  padding: 0.6rem 0;
+  max-height: 55vh;
+  overflow-y: auto;
+}
+
+/* ═══════════════════════════════════════════════
+   BUTTONS
+   ═══════════════════════════════════════════════ */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.45rem 0.9rem;
+  border-radius: 6px;
+  border: none;
+  font-family: var(--font-body);
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+  white-space: nowrap;
+}
+
+.btn-primary {
+  background: var(--accent);
+  color: #fff;
+}
+.btn-primary:hover { background: var(--accent-hover); }
+
+.btn-ghost {
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+.btn-ghost:hover { border-color: var(--text-muted); color: var(--text); }
+
+.btn-sm {
+  padding: 0.25rem 0.55rem;
+  font-size: 0.72rem;
+}
+
+.btn-danger-ghost {
+  background: none;
+  border: 1px solid var(--danger);
+  color: var(--danger);
+}
+.btn-danger-ghost:hover { background: var(--danger); color: #fff; }
+
+/* ═══════════════════════════════════════════════
+   SELECT / INPUT
+   ═══════════════════════════════════════════════ */
+select, input, textarea {
+  font-family: var(--font-body);
+  font-size: 0.85rem;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 0.45rem 0.65rem;
+  border-radius: 6px;
+  outline: none;
+  transition: border-color 0.2s;
+}
+select:focus, input:focus { border-color: var(--accent); }
+
+/* ═══════════════════════════════════════════════
+   TABLE
+   ═══════════════════════════════════════════════ */
+.items-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.items-table th {
+  text-align: left;
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  padding: 0.6rem 0.8rem;
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+}
+
+.items-table td {
+  padding: 0.6rem 0.8rem;
+  font-size: 0.85rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.items-table tr:hover td {
+  background: var(--surface-alt);
+}
+
+/* badges */
+.badge {
+  display: inline-block;
+  padding: 0.15rem 0.5rem;
+  border-radius: 4px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+.badge-cat {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.badge-ok {
+  background: rgba(90, 143, 74, 0.15);
+  color: #7bbd6a;
+}
+.badge-warn {
+  background: rgba(196, 138, 26, 0.15);
+  color: var(--warning);
+}
+.badge-danger {
+  background: rgba(181, 51, 46, 0.15);
+  color: #e05550;
+}
+
+/* actions cell */
+.actions-cell {
+  display: flex;
+  gap: 0.35rem;
+  flex-wrap: nowrap;
+}
+
+/* ═══════════════════════════════════════════════
+   SALES LIST
+   ═══════════════════════════════════════════════ */
+.sale-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.65rem 1.2rem;
+  border-bottom: 1px solid var(--border);
+  transition: background 0.15s;
+}
+.sale-row:hover { background: var(--surface-alt); }
+
+.sale-info { flex: 1; }
+.sale-name { font-weight: 500; font-size: 0.88rem; }
+.sale-detail {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  margin-top: 0.1rem;
+}
+.sale-amount {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: var(--accent);
+  white-space: nowrap;
+  margin-left: 1rem;
+}
+
+.sales-total-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.9rem 1.2rem;
+  border-top: 2px solid var(--accent);
+  background: var(--accent-soft);
+}
+.sales-total-bar .label {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+.sales-total-bar .value {
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+/* ═══════════════════════════════════════════════
+   EMPTY STATE
+   ═══════════════════════════════════════════════ */
+.empty {
+  text-align: center;
+  padding: 2.5rem 1rem;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+.empty-icon {
+  font-size: 2rem;
+  margin-bottom: 0.5rem;
+  opacity: 0.4;
+}
+
+/* ═══════════════════════════════════════════════
+   MODAL
+   ═══════════════════════════════════════════════ */
+.modal-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 8, 6, 0.7);
+  backdrop-filter: blur(4px);
+  z-index: 1000;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+.modal-overlay.open {
+  display: flex;
+  animation: fadeIn 0.2s ease;
+}
+
+.modal-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  width: 100%;
+  max-width: 440px;
+  max-height: 90vh;
+  overflow-y: auto;
+  animation: scaleIn 0.25s ease;
+}
+
+.modal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1.1rem 1.3rem;
+  border-bottom: 1px solid var(--border);
+}
+.modal-head h3 {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+}
+.modal-close {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font-size: 1.4rem;
+  cursor: pointer;
+  line-height: 1;
+  padding: 0.2rem;
+  transition: color 0.2s;
+}
+.modal-close:hover { color: var(--text); }
+
+.modal-body { padding: 1.3rem; }
+
+.form-group {
+  margin-bottom: 1rem;
+}
+.form-group label {
+  display: block;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  margin-bottom: 0.35rem;
+}
+.form-group input,
+.form-group select {
+  width: 100%;
+}
+
+.form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.8rem;
+}
+
+.form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1.3rem;
+}
+
+.form-error {
+  color: var(--danger);
+  font-size: 0.78rem;
+  margin-top: 0.5rem;
+  display: none;
+}
+.form-error.show { display: block; }
+
+/* ═══════════════════════════════════════════════
+   ANIMATIONS
+   ═══════════════════════════════════════════════ */
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@keyframes scaleIn {
+  from { opacity: 0; transform: scale(0.95); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+/* ═══════════════════════════════════════════════
+   RESPONSIVE
+   ═══════════════════════════════════════════════ */
+@media (max-width: 900px) {
+  .stats-grid { grid-template-columns: repeat(2, 1fr); }
+  .main-grid  { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 500px) {
+  html { font-size: 14px; }
+  .header { padding: 0.9rem 1rem; }
+  .stats-grid { padding: 1rem; gap: 0.6rem; }
+  .main-grid { padding: 0 1rem 1.5rem; }
+  .panel-head { padding: 0.8rem 0.9rem; }
+  .items-table th,
+  .items-table td { padding: 0.5rem 0.6rem; }
+  .sale-row { padding: 0.55rem 0.9rem; }
+  .form-row { grid-template-columns: 1fr; }
+  .actions-cell { flex-direction: column; gap: 0.25rem; }
+}
+</style>
+</head>
+
+<body>
+
+<!-- ════════ HEADER ════════ -->
+<header class="header">
+  <h1><span>Kitchen</span> Stall</h1>
+  <div class="header-right">
+    <span class="header-date" id="headerDate"></span>
+    <button class="btn-refresh" onclick="refreshAll()">↻ Refresh</button>
+  </div>
+</header>
+
+<!-- ════════ STATS ════════ -->
+<section class="stats-grid">
+  <div class="stat-card revenue">
+    <div class="stat-label">Today's Revenue</div>
+    <div class="stat-value" id="statRevenue">$0</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Items Sold Today</div>
+    <div class="stat-value" id="statSold">0</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Products</div>
+    <div class="stat-value" id="statProducts">0</div>
+  </div>
+  <div class="stat-card low-stock">
+    <div class="stat-label">Low Stock (≤5)</div>
+    <div class="stat-value" id="statLow">0</div>
+  </div>
+</section>
+
+<!-- ════════ MAIN ════════ -->
+<section class="main-grid">
+
+  <!-- Inventory Panel -->
+  <div class="panel">
+    <div class="panel-head">
+      <h2>Inventory</h2>
+      <div class="panel-actions">
+        <select id="catFilter" onchange="loadItems()">
+          <option value="">All Categories</option>
+        </select>
+        <button class="btn btn-primary" onclick="openItemModal()">+ Add</button>
+      </div>
+    </div>
+    <div class="panel-body" id="itemsBody"></div>
+  </div>
+
+  <!-- Sales Panel -->
+  <div class="panel">
+    <div class="panel-head">
+      <h2>Today's Sales</h2>
+      <button class="btn btn-primary" onclick="openSaleModal()">+ Sale</button>
+    </div>
+    <div class="panel-body" id="salesBody"></div>
+    <div class="sales-total-bar">
+      <span class="label">Total Revenue</span>
+      <span class="value" id="salesTotal">$0.00</span>
+    </div>
+  </div>
+
+</section>
+
+<!-- ════════ ITEM MODAL ════════ -->
+<div class="modal-overlay" id="itemOverlay">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3 id="itemModalTitle">Add Item</h3>
+      <button class="modal-close" onclick="closeModal('itemOverlay')">&times;</button>
+    </div>
+    <div class="modal-body">
+      <form id="itemForm" onsubmit="saveItem(event)">
+        <input type="hidden" id="itemId">
+        <div class="form-group">
+          <label for="itemName">Item Name</label>
+          <input type="text" id="itemName" required placeholder="e.g. Cooking Pot">
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="itemCat">Category</label>
+            <input type="text" id="itemCat" placeholder="e.g. Cookware" list="catList" required>
+            <datalist id="catList"></datalist>
+          </div>
+          <div class="form-group">
+            <label for="itemUnit">Unit</label>
+            <select id="itemUnit">
+              <option value="pcs">Pieces</option>
+              <option value="kg">Kilograms</option>
+              <option value="g">Grams</option>
+              <option value="ltr">Liters</option>
+              <option value="pack">Pack</option>
+              <option value="box">Box</option>
+              <option value="dozen">Dozen</option>
+              <option value="set">Set</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="itemPrice">Price ($)</label>
+            <input type="number" id="itemPrice" step="0.01" min="0" required placeholder="0.00">
+          </div>
+          <div class="form-group">
+            <label for="itemStock">Stock</label>
+            <input type="number" id="itemStock" min="0" required placeholder="0">
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn btn-ghost" onclick="closeModal('itemOverlay')">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="itemSubmitBtn">Save Item</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- ════════ SALE MODAL ════════ -->
+<div class="modal-overlay" id="saleOverlay">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3>Record a Sale</h3>
+      <button class="modal-close" onclick="closeModal('saleOverlay')">&times;</button>
+    </div>
+    <div class="modal-body">
+      <form id="saleForm" onsubmit="recordSale(event)">
+        <div class="form-group">
+          <label for="saleItem">Select Item</label>
+          <select id="saleItem" required></select>
+        </div>
+        <div class="form-group">
+          <label for="saleQty">Quantity</label>
+          <input type="number" id="saleQty" min="1" required placeholder="1">
+        </div>
+        <div id="salePreview" style="font-size:0.82rem;color:var(--text-muted);margin-bottom:1rem;"></div>
+        <div id="saleError" class="form-error"></div>
+        <div class="form-actions">
+          <button type="button" class="btn btn-ghost" onclick="closeModal('saleOverlay')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Record Sale</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ═══════════════════════════════════════════════
+   STATE
+   ═══════════════════════════════════════════════ */
+let items = [];
+let sales = [];
+let categories = [];
+
+/* ═══════════════════════════════════════════════
+   HELPERS
+   ═══════════════════════════════════════════════ */
+const $ = id => document.getElementById(id);
+const fmt = n => '$' + Number(n).toFixed(2);
+
+function stockBadge(stock) {
+  if (stock <= 0)  return `<span class="badge badge-danger">Out</span>`;
+  if (stock <= 5)  return `<span class="badge badge-danger">${stock}</span>`;
+  if (stock <= 10) return `<span class="badge badge-warn">${stock}</span>`;
+  return `<span class="badge badge-ok">${stock}</span>`;
+}
+
+function setTime() {
+  const now = new Date();
+  const opts = { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' };
+  $('headerDate').textContent = now.toLocaleDateString('en-US', opts);
+}
+
+/* ═══════════════════════════════════════════════
+   API LAYER
+   ═══════════════════════════════════════════════ */
+async function api(url, opts = {}) {
+  if (opts.body && typeof opts.body === 'object') {
+    opts.headers = { 'Content-Type': 'application/json' };
+    opts.body = JSON.stringify(opts.body);
+  }
+  const res = await fetch(url, opts);
+  return res.json();
+}
+
+/* ═══════════════════════════════════════════════
+   LOAD DATA
+   ═══════════════════════════════════════════════ */
+async function loadStats() {
+  const s = await api('/api/stats');
+  $('statRevenue').textContent = fmt(s.today_revenue);
+  $('statSold').textContent    = s.today_sold;
+  $('statProducts').textContent = s.total_items;
+  $('statLow').textContent     = s.low_stock;
+}
+
+async function loadItems() {
+  const cat = $('catFilter').value;
+  const url = cat ? `/api/items?category=${encodeURIComponent(cat)}` : '/api/items';
+  items = await api(url);
+  renderItems();
+  populateSaleSelect();
+}
+
+async function loadSales() {
+  sales = await api('/api/sales/today');
+  renderSales();
+}
+
+async function loadCategories() {
+  categories = await api('/api/categories');
+  renderCatFilter();
+}
+
+async function refreshAll() {
+  await Promise.all([loadStats(), loadItems(), loadSales(), loadCategories()]);
+}
+
+/* ═══════════════════════════════════════════════
+   RENDER: ITEMS TABLE
+   ═══════════════════════════════════════════════ */
+function renderItems() {
+  if (!items.length) {
+    $('itemsBody').innerHTML = `
+      <div class="empty">
+        <div class="empty-icon">📦</div>
+        No items yet. Click <strong>+ Add</strong> to add your first kitchen item.
+      </div>`;
+    return;
+  }
+
+  let html = `<table class="items-table">
+    <thead><tr>
+      <th>Item</th><th>Category</th><th>Price</th><th>Stock</th><th>Actions</th>
+    </tr></thead><tbody>`;
+
+  for (const i of items) {
+    html += `<tr>
+      <td><strong>${esc(i.name)}</strong><br><span style="font-size:0.72rem;color:var(--text-muted)">per ${esc(i.unit)}</span></td>
+      <td><span class="badge badge-cat">${esc(i.category)}</span></td>
+      <td>${fmt(i.price)}</td>
+      <td>${stockBadge(i.stock)}</td>
+      <td><div class="actions-cell">
+        <button class="btn btn-ghost btn-sm" onclick="openItemModal(${i.id})">Edit</button>
+        <button class="btn btn-primary btn-sm" onclick="quickSell(${i.id})">Sell</button>
+        <button class="btn btn-danger-ghost btn-sm" onclick="deleteItem(${i.id})">Del</button>
+      </div></td>
+    </tr>`;
+  }
+
+  html += '</tbody></table>';
+  $('itemsBody').innerHTML = html;
+}
+
+/* ═══════════════════════════════════════════════
+   RENDER: SALES LIST
+   ═══════════════════════════════════════════════ */
+function renderSales() {
+  if (!sales.length) {
+    $('salesBody').innerHTML = `
+      <div class="empty">
+        <div class="empty-icon">🛒</div>
+        No sales recorded today.
+      </div>`;
+    $('salesTotal').textContent = '$0.00';
+    return;
+  }
+
+  let html = '';
+  let total = 0;
+
+  for (const s of sales) {
+    total += s.total_price;
+    const time = new Date(s.sold_at).toLocaleTimeString('en-US', {
+      hour: '2-digit', minute: '2-digit'
+    });
+    html += `<div class="sale-row">
+      <div class="sale-info">
+        <div class="sale-name">${esc(s.item_name)}</div>
+        <div class="sale-detail">${s.quantity} × ${fmt(s.unit_price)} · ${time}</div>
+      </div>
+      <div class="sale-amount">${fmt(s.total_price)}</div>
+    </div>`;
+  }
+
+  $('salesBody').innerHTML = html;
+  $('salesTotal').textContent = fmt(total);
+}
+
+/* ═══════════════════════════════════════════════
+   RENDER: CATEGORY FILTER + SALE SELECT
+   ═══════════════════════════════════════════════ */
+function renderCatFilter() {
+  const sel = $('catFilter');
+  const val = sel.value;
+  sel.innerHTML = '<option value="">All Categories</option>';
+  for (const c of categories) {
+    sel.innerHTML += `<option value="${esc(c)}"${val === c ? ' selected' : ''}>${esc(c)}</option>`;
+  }
+
+  // datalist for form
+  const dl = $('catList');
+  dl.innerHTML = '';
+  for (const c of categories) {
+    dl.innerHTML += `<option value="${esc(c)}">`;
+  }
+}
+
+function populateSaleSelect() {
+  const sel = $('saleItem');
+  sel.innerHTML = '<option value="">— choose an item —</option>';
+  for (const i of items) {
+    if (i.stock > 0) {
+      sel.innerHTML += `<option value="${i.id}">${esc(i.name)} — ${fmt(i.price)} (${i.stock} in stock)</option>`;
+    }
+  }
+}
+
+/* ═══════════════════════════════════════════════
+   MODALS
+   ═══════════════════════════════════════════════ */
+function openModal(id) {
+  $(id).classList.add('open');
+}
+function closeModal(id) {
+  $(id).classList.remove('open');
+}
+
+function openItemModal(editId) {
+  const form = $('itemForm');
+  form.reset();
+  $('itemId').value = '';
+
+  if (editId) {
+    const item = items.find(i => i.id === editId);
+    if (!item) return;
+    $('itemModalTitle').textContent = 'Edit Item';
+    $('itemSubmitBtn').textContent = 'Update';
+    $('itemId').value = item.id;
+    $('itemName').value = item.name;
+    $('itemCat').value = item.category;
+    $('itemPrice').value = item.price;
+    $('itemStock').value = item.stock;
+    $('itemUnit').value = item.unit;
+  } else {
+    $('itemModalTitle').textContent = 'Add Item';
+    $('itemSubmitBtn').textContent = 'Save Item';
+  }
+
+  openModal('itemOverlay');
+  $('itemName').focus();
+}
+
+function openSaleModal() {
+  populateSaleSelect();
+  $('saleForm').reset();
+  $('salePreview').textContent = '';
+  $('saleError').classList.remove('show');
+  openModal('saleOverlay');
+  $('saleItem').focus();
+}
+
+/* sale preview */
+$('saleItem').addEventListener('change', updateSalePreview);
+$('saleQty').addEventListener('input', updateSalePreview);
+
+function updateSalePreview() {
+  const itemId = $('saleItem').value;
+  const qty = parseInt($('saleQty').value) || 0;
+  if (itemId && qty > 0) {
+    const item = items.find(i => i.id == itemId);
+    if (item) {
+      $('salePreview').textContent = `${qty} × ${fmt(item.price)} = ${fmt(qty * item.price)}`;
+      return;
+    }
+  }
+  $('salePreview').textContent = '';
+}
+
+/* close on overlay click */
+document.querySelectorAll('.modal-overlay').forEach(el => {
+  el.addEventListener('click', e => {
+    if (e.target === el) el.classList.remove('open');
+  });
+});
+
+/* close on Escape */
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    document.querySelectorAll('.modal-overlay.open').forEach(el => el.classList.remove('open'));
+  }
+});
+
+/* ═══════════════════════════════════════════════
+   ACTIONS
+   ═══════════════════════════════════════════════ */
+async function saveItem(e) {
+  e.preventDefault();
+  const id = $('itemId').value;
+  const data = {
+    name: $('itemName').value.trim(),
+    category: $('itemCat').value.trim() || 'General',
+    price: parseFloat($('itemPrice').value),
+    stock: parseInt($('itemStock').value),
+    unit: $('itemUnit').value
+  };
+
+  if (id) {
+    await api(`/api/items/${id}`, { method: 'PUT', body: data });
+  } else {
+    await api('/api/items', { method: 'POST', body: data });
+  }
+
+  closeModal('itemOverlay');
+  await refreshAll();
+}
+
+async function deleteItem(id) {
+  const item = items.find(i => i.id === id);
+  if (!confirm(`Delete "${item?.name}"? This cannot be undone.`)) return;
+  await api(`/api/items/${id}`, { method: 'DELETE' });
+  await refreshAll();
+}
+
+async function recordSale(e) {
+  e.preventDefault();
+  const itemId = $('saleItem').value;
+  const qty = parseInt($('saleQty').value);
+
+  if (!itemId || !qty) return;
+
+  const res = await api('/api/sales', {
+    method: 'POST',
+    body: { item_id: parseInt(itemId), quantity: qty }
+  });
+
+  if (!res.success) {
+    const err = $('saleError');
+    err.textContent = res.error || 'Could not record sale.';
+    err.classList.add('show');
+    return;
+  }
+
+  closeModal('saleOverlay');
+  await refreshAll();
+}
+
+function quickSell(id) {
+  openSaleModal();
+  $('saleItem').value = id;
+  $('saleQty').value = 1;
+  updateSalePreview();
+  $('saleQty').focus();
+}
+
+/* ═══════════════════════════════════════════════
+   XSS Protection
+   ═══════════════════════════════════════════════ */
+function esc(str) {
+  const d = document.createElement('div');
+  d.textContent = str;
+  return d.innerHTML;
+}
+
+/* ═══════════════════════════════════════════════
+   INIT
+   ═══════════════════════════════════════════════ */
+setTime();
+refreshAll();
+
+/* auto-refresh every 60 seconds */
+setInterval(refreshAll, 60000);
+</script>
+
+</body>
+</html>
